@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo stack breakdown</title>
+<meta name="description" content="How the swipeable photo stack behind the chat box works, step by step.">
+<meta property="og:title" content="Photo stack breakdown">
+<meta property="og:description" content="How the swipeable photo stack behind the chat box works, step by step.">
+<meta property="og:image" content="hero.png">
+<style>
+  :root {
+    --bg: #F4F4F6; --card: #FBFBFC; --ink: #141518; --ink2: #2A2C31; --sub: #6B6E76;
+    --mute: #8D9097; --line: #ECEDF0; --blue: #6F8EF8;
+    --soft: 0 0 0 .5px rgba(0,0,0,.04), 0 6px 20px rgba(20,24,40,.03);
+    --lift: 0 0 0 .5px rgba(0,0,0,.04), 0 18px 56px rgba(20,24,40,.07), 0 4px 16px rgba(20,24,40,.024);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 56px 20px 80px; }
+  .eyebrow { color: var(--blue); font-size: 14px; font-weight: 500; margin: 0 0 8px; }
+  h1 { font-size: clamp(30px, 6vw, 40px); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 14px; font-weight: 650; }
+  h2 { font-size: 21px; letter-spacing: -.01em; margin: 0 0 8px; font-weight: 620; }
+  p { margin: 0 0 14px; color: var(--ink2); }
+  .lead { color: var(--sub); font-size: 18px; margin-bottom: 32px; }
+  .card { background: var(--card); border-radius: 22px; box-shadow: var(--lift); padding: 24px; margin: 0 0 22px; }
+  .step { display: flex; gap: 14px; align-items: baseline; }
+  .step > div:last-child { min-width: 0; }
+  @media (max-width: 480px) { .card { padding: 20px 18px; } .step { gap: 10px; } }
+  .num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--bg); color: var(--sub);
+    font-size: 13px; font-weight: 600; display: grid; place-items: center; transform: translateY(-2px); }
+  .demo-gif { display: block; width: 100%; border-radius: 22px; box-shadow: var(--lift); margin: 0 0 40px; background: var(--card); }
+
+  /* live demo */
+  .play { background: var(--card); border-radius: 22px; box-shadow: var(--lift); padding: 28px 20px 20px; margin: 0 0 40px; text-align: center; }
+  .stage { position: relative; height: 150px; margin: 0 auto; width: 280px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .stage:active { cursor: grabbing; }
+  .ring { position: absolute; left: 50%; top: 22px; width: 0; height: 0; }
+  .pic { position: absolute; width: 92px; height: 116px; margin: -0px 0 0 -46px; border-radius: 14px; border: 4px solid #fff; background: #fff center/cover no-repeat; will-change: transform; }
+  .bar { margin: -6px auto 0; width: 300px; max-width: 100%; height: 54px; border-radius: 18px; background: #fff; box-shadow: var(--soft);
+    display: flex; align-items: center; padding: 0 16px; color: var(--mute); font-size: 15px; position: relative; z-index: 9; }
+  .bar span { flex: 1; text-align: left; }
+  .send { width: 32px; height: 32px; border-radius: 50%; background: var(--blue); }
+  .hint { color: var(--mute); font-size: 14px; margin: 14px 0 0; }
+
+  pre { background: var(--bg); border-radius: 14px; padding: 14px 16px; overflow-x: auto; margin: 10px 0 14px;
+    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink2); }
+  code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); padding: 1px 6px; border-radius: 6px; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .cta { display: inline-block; background: var(--ink); color: #fff; text-decoration: none; border-radius: 14px; padding: 12px 20px; font-weight: 550; }
+  .foot { text-align: center; margin-top: 40px; }
+  .foot p { color: var(--sub); }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Breakdown</p>
+  <h1>The photo stack behind the chat box</h1>
+  <p class="lead">Most apps show picked photos as a grey "4 photos" chip. This one stacks them like prints and lets you spin through them. Here's how it works.</p>
+
+  <img class="demo-gif" src="demo.gif" alt="Picking four photos, then swiping the stack left and right">
+
+  <div class="play">
+    <div class="stage" id="stage"><div class="ring" id="ring"></div></div>
+    <div class="bar"><span>Ask Your Guide…</span><div class="send"></div></div>
+    <p class="hint">Drag the stack sideways. It's the same math as the app.</p>
+  </div>
+
+  <div class="card"><div class="step"><div class="num">1</div><div>
+    <h2>The cards sit on a ring</h2>
+    <p>Think of the photos sitting around a circle that you see from the side. One number, <code>rot</code>, is how far the ring has turned. When it's a whole number, one card sits exactly at the front.</p>
+    <p>Each card gets an angle around the ring. The sine of that angle is its left-right position, and the cosine is how close it is to you.</p>
+<pre><code>rel   = (i + rot) mod n          // slot on the ring
+angle = rel / n * 2π
+z     = cos(angle)               // 1 = front, -1 = back
+depth = (1 - z) / 2              // 0 front … 1 back
+x     = 40 * sin(angle)</code></pre>
+  </div></div></div>
+
+  <div class="card"><div class="step"><div class="num">2</div><div>
+    <h2>Depth fakes 3D</h2>
+    <p>There's no real 3D. The further back a card is, the smaller, fainter and higher it gets, with a softer shadow. A small tilt from the sine makes the side cards lean outward like a fan of prints.</p>
+<pre><code>scale   = 1 - 0.2 * depth
+opacity = 1 - 0.35 * depth
+y       = -8 * depth
+tilt    = 0.16 * sin(angle)      // radians</code></pre>
+    <p>Every frame the cards are sorted by <code>z</code> and painted back to front, so the front card is always on top.</p>
+  </div></div></div>
+
+  <div class="card"><div class="step"><div class="num">3</div><div>
+    <h2>Your finger turns the ring</h2>
+    <p>Dragging adds to <code>rot</code> directly: 55 px of finger movement is one card. Each time it passes a whole number you feel a light haptic tick, like a dial clicking.</p>
+    <p>A long press and drag works the same way, so it still spins if you start the gesture slowly.</p>
+  </div></div></div>
+
+  <div class="card"><div class="step"><div class="num">4</div><div>
+    <h2>A spring picks the card</h2>
+    <p>When you let go, the swipe's speed pushes the ring a little further, then it rounds to the nearest whole number so a card always lands at the front. A spring carries it there, keeping the speed you let go with, so it never snaps.</p>
+<pre><code>target = round(rot + clamp(v * 0.12, -1.5, 1.5))
+spring: mass 1, stiffness 170, damping 19</code></pre>
+  </div></div></div>
+
+  <div class="card"><div class="step"><div class="num">5</div><div>
+    <h2>The small stuff that stops glitches</h2>
+    <p><b>Stable keys.</b> Re-sorting cards by depth would normally rebuild them and replay their slide-in. Giving each card a key tied to its photo means they just move.</p>
+    <p><b>New picks come to the front.</b> When you add photos, the ring resets so the newest one faces you.</p>
+    <p><b>Tap to open.</b> Tapping opens the front photo full screen. The card stays put behind the bar while a copy flies up, so the stack never flickers.</p>
+  </div></div></div>
+
+  <div class="foot">
+    <p>The full code is open source.</p>
+    <a class="cta" href="https://github.com/imgautam07/orb-assistant-ui">See the code on GitHub</a>
+  </div>
+</main>
+
+<script>
+(() => {
+  const photos = ['img/p10.jpg', 'img/p11.jpg', 'img/p13.jpg', 'img/p15.jpg', 'img/p102.jpg'];
+  const ring = document.getElementById('ring');
+  const stage = document.getElementById('stage');
+  const n = photos.length, PX = 55;
+  const cards = photos.map(src => {
+    const d = document.createElement('div');
+    d.className = 'pic';
+    d.style.backgroundImage = `url(${src})`;
+    ring.appendChild(d);
+    return d;
+  });
+
+  let rot = 0, vel = 0, dragging = false, lastX = 0, lastT = 0, spring = null;
+
+  function draw() {
+    cards.forEach((c, i) => {
+      const rel = ((i + rot) % n + n) % n;
+      const th = rel / n * 2 * Math.PI;
+      const z = Math.cos(th), depth = (1 - z) / 2;
+      const s = 1 - .2 * depth;
+      c.style.transform = `translate(${80 * Math.sin(th)}px, ${-16 * depth}px) rotate(${.16 * Math.sin(th)}rad) scale(${s})`;
+      c.style.opacity = 1 - .35 * depth;
+      c.style.zIndex = Math.round(z * 100) + 100;
+      const a = (.13 - .09 * depth).toFixed(3);
+      c.style.boxShadow = `0 6px ${20 + 8 * (1 - depth)}px rgba(20,24,40,${a})`;
+    });
+  }
+
+  // same spring as the app: mass 1, stiffness 170, damping 19
+  function settle(v) {
+    const target = Math.round(rot + Math.max(-1.5, Math.min(1.5, v * .12)));
+    let x = rot - target, vv = v, prev = performance.now();
+    spring = true;
+    function step(now) {
+      if (!spring) return;
+      const dt = Math.min(.032, (now - prev) / 1000); prev = now;
+      for (let k = 0; k < 4; k++) {
+        const h = dt / 4, acc = -170 * x - 19 * vv;
+        vv += acc * h; x += vv * h;
+      }
+      rot = target + x; draw();
+      if (Math.abs(x) < .0005 && Math.abs(vv) < .005) { rot = target; draw(); spring = null; return; }
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  stage.addEventListener('pointerdown', e => {
+    dragging = true; spring = null; vel = 0;
+    lastX = e.clientX; lastT = performance.now();
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const now = performance.now(), dx = e.clientX - lastX;
+    rot += dx / PX;
+    const dt = Math.max(1, now - lastT);
+    vel = .7 * vel + .3 * (dx / PX) / (dt / 1000);
+    lastX = e.clientX; lastT = now;
+    draw();
+  });
+  const end = () => { if (!dragging) return; dragging = false; settle(performance.now() - lastT > 80 ? 0 : vel); };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+
+  draw();
+})();
+</script>
+</body>
+</html>

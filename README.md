@@ -8,7 +8,7 @@ A calm phone assistant with a living orb, a photo picker that stacks your picks 
 
 ![Photo stack demo](docs/demo.gif)
 
-The full walkthrough video is at [docs/demo_square.mp4](docs/demo_square.mp4).
+How the photo stack works: [breakdown](https://imgautam07.github.io/orb-assistant-ui/)
 
 ## Features
 
@@ -44,19 +44,13 @@ That runs the app with demo replies. For live replies from Claude, pass your own
 flutter run --dart-define=ANTHROPIC_API_KEY=your-key
 ```
 
-Never commit a key. A key built into an app can be pulled out of it, so this is fine for a local demo only; a shipped app should call its own backend instead.
-
-To show tap circles for screen recordings:
-
-```bash
-flutter run --dart-define=SHOW_TOUCHES=true
-```
+Never commit a key.
 
 ## Project layout
 
 ```
 lib/
-  main.dart              app entry, theme, tap overlay for recordings
+  main.dart              app entry and theme
   theme.dart             colours and text styles
   orb/                   orb shader view and its state controller
   state/                 app state, replies (Claude or demo), voice, sample photos
